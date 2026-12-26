@@ -1,0 +1,444 @@
+---
+title: "Geometry of the worst-case problems: interactive 3D views"
+output:
+  html_document:
+    self_contained: true
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(plotly)
+
+## point-in-polygon (ray casting), no extra package needed
+in_poly <- function(x, y, P) {
+  n <- nrow(P); inside <- rep(FALSE, length(x)); j <- n
+  for (i in seq_len(n)) {
+    xi <- P[i, 1]; yi <- P[i, 2]; xj <- P[j, 1]; yj <- P[j, 2]
+    cross <- ((yi > y) != (yj > y)) & (x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+    inside <- xor(inside, cross); j <- i
+  }
+  inside
+}
+ax <- function(title, range) list(title = title, range = range)
+```
+
+These are toy pictures of the problems solved in `wc_gen.R`. The real problems have
+$NK+N+1$ variables $x=(r,w,s)$, with $r_{ik}=\tilde p_{ik}/\tilde p_i$ and $w_i=1/\tilde p_i$.
+Because $\bar u$ and $\bar v$ in (eq:uv) are linear in $r$, the feasible set $\mathcal F_p$ projects
+onto a convex polygon or polytope in a few summary coordinates. The shapes below are chosen for
+illustration and are not computed from data.
+
+## 1. Bias bound: a linear program
+
+The objective is $\pm\bar u=\pm\tilde c^\top b_{\rm MC}$ (eq:bmc), and the WCB is
+$[\hat\gamma-\max\bar u,\ \hat\gamma-\min\bar u]$ (Proposition 2(a)). The third axis is the mean
+weight $\bar w=N^{-1}\sum_i w_i$, so constraint (D3#), $N^{-1}\sum_i w_i\le1/p$, is the horizontal
+plane $\bar w=1/p$. Move the slider to change $p$.
+
+```{r lp, fig.width = 8, fig.height = 6.5}
+A  <- c(0, 1.0, 1.0)          # apex: no selection (all p_i = 1), u-bar = 0
+Wm <- 3                       # top of the drawn polytope
+Fb <- rbind(c(-0.9, 1.6), c(-0.4, 0.9), c(0.4, 0.9), c(0.9, 1.6), c(0, 2.1))
+slice <- function(t) cbind(A[1] + (Fb[, 1] - A[1]) * t,
+                           A[2] + (Fb[, 2] - A[2]) * t,
+                           rep(1 + (Wm - 1) * t, nrow(Fb)))
+p_grid <- seq(0.95, 0.35, by = -0.05)
+tval   <- function(p) (1 / p - 1) / (Wm - 1)
+
+full <- rbind(A, slice(1))
+geom_p <- function(p) {
+  S <- slice(tval(p)); feas <- rbind(A, S)
+  lo <- S[which.min(S[, 1]), ]; hi <- S[which.max(S[, 1]), ]
+  list(feas = feas, ring = rbind(S, S[1, ]), opt = rbind(lo, hi),
+       plane = matrix(1 / p, 2, 2))
+}
+g0 <- geom_p(0.6)
+px <- c(-1.1, 1.1); py <- c(0.7, 2.3)
+
+fig1 <- plot_ly() |>
+  add_trace(type = "mesh3d", x = full[, 1], y = full[, 2], z = full[, 3], alphahull = 0,
+            intensity = rep(0, nrow(full)), colorscale = list(c(0, "#878787"), c(1, "#878787")),
+            showscale = FALSE, opacity = 0.12, name = "all weights (no C3#)",
+            showlegend = TRUE, hoverinfo = "skip") |>                                  # trace 0
+  add_trace(type = "mesh3d", x = g0$feas[, 1], y = g0$feas[, 2], z = g0$feas[, 3],
+            alphahull = 0, intensity = rep(0, nrow(g0$feas)),
+            colorscale = list(c(0, "#1D9E75"), c(1, "#1D9E75")), showscale = FALSE, opacity = 0.55,
+            name = "feasible set F_p", showlegend = TRUE, hoverinfo = "skip") |>       # trace 1
+  add_trace(type = "scatter3d", mode = "lines", x = g0$ring[, 1], y = g0$ring[, 2],
+            z = g0$ring[, 3], line = list(color = "#0F6E56", width = 5),
+            name = "slice w-bar = 1/p, (D3#) active") |>                              # trace 2
+  add_trace(type = "surface", x = px, y = py, z = g0$plane, opacity = 0.15,
+            colorscale = list(c(0, "#D85A30"), c(1, "#D85A30")), showscale = FALSE,
+            name = "plane N^-1 sum w_i = 1/p", showlegend = TRUE, hoverinfo = "skip") |> # trace 3
+  add_trace(type = "scatter3d", mode = "markers", x = g0$opt[, 1], y = g0$opt[, 2],
+            z = g0$opt[, 3], marker = list(size = 6, color = "#534AB7", symbol = "square"),
+            name = "LP optima: min and max u-bar") |>                                  # trace 4
+  add_trace(type = "scatter3d", mode = "markers", x = A[1], y = A[2], z = A[3],
+            marker = list(size = 5, color = "#5E5E5E"), name = "p = 1: no selection")   # trace 5
+
+steps1 <- lapply(p_grid, function(p) {
+  g <- geom_p(p)
+  list(method = "restyle", label = sprintf("%.2f", p),
+       args = list(list(x = list(g$feas[, 1], g$ring[, 1], px, g$opt[, 1]),
+                        y = list(g$feas[, 2], g$ring[, 2], py, g$opt[, 2]),
+                        z = list(g$feas[, 3], g$ring[, 3], g$plane, g$opt[, 3])),
+                   list(1, 2, 3, 4)))
+})
+
+fig1 |> layout(
+  scene = list(xaxis = ax("u-bar", c(-1.1, 1.1)), yaxis = ax("v-bar", c(0.7, 2.3)),
+               zaxis = ax("w-bar = mean w_i", c(1, 3)), aspectmode = "cube",
+               camera = list(eye = list(x = 1.7, y = -1.4, z = 0.8))),
+  legend = list(x = 0, y = 1),
+  sliders = list(list(active = which(abs(p_grid - 0.6) < 1e-9) - 1,
+                      currentvalue = list(prefix = "p = "), steps = steps1))
+)
+```
+
+The minimum and maximum of the linear objective are vertices of $\mathcal F_p$, on the slice
+$\bar w=1/p$. Lowering $p$ raises the plane; the feasible sets are nested, so the bias range only
+widens. At $p=1$ the set shrinks to the apex and the bias is 0. Imposing (D3#) with equality gives
+the same optimal values (Proposition 2(d)).
+
+## 2. CI limit: a second-order cone program, under each (D4)
+
+The limits are the optimal values in (eq:lp):
+$\hat L=\min_{\mathcal F_p}\{-\bar u-\kappa s\}$ and
+$\hat U=\max_{\mathcal F_p}\{-\bar u+\kappa s\}=-\min_{\mathcal F_p}\{\bar u-\kappa s\}$, with
+$\kappa=z_{\alpha/2}N^{-1/2}$ and $s\le s(r)=(\bar v-\bar u^2)^{1/2}$, i.e. the cone
+$s^2+\bar u^2\le\bar v$ (Proposition 2(b)).
+
+Unlike plot 1, the polygons here are **computed**, for a toy example with $N=3$ studies, $K=200$
+draws $z_k$, diagonal $\Sigma_i$, $\bm a=(0.2,1)^\top$ and $p=0.6$. Each polygon is the exact
+projection of $\mathcal F_p$ onto $(\bar u,\bar v)$, traced by solving the LP
+$\max\{\cos\theta\,\bar u+\sin\theta\,\bar v\}$ over $\mathcal F_p$ (ECOS) for 180 directions
+$\theta$, once without (D4) and once under each variant. The variances are chosen so that the variants
+rank the studies differently; study A has a large $\sigma^2_1$ and a very small $\sigma^2_2$, so with
+this $\bm a$ it has by far the largest leverage $|d_{ik}|$.
+
+```{r d4_setup}
+library(Matrix); library(ECOSolveR)
+st <- data.frame(study = c("A", "B", "C"),
+                 s1 = c(0.30, 0.20, 0.05), s2 = c(0.01, 0.30, 0.15))
+N <- nrow(st); K <- 200; p_fix <- 0.6
+a_dir <- c(0.2, 1)                                   # toy a = W^{-1} c-tilde
+set.seed(1); Zk <- matrix(rnorm(2 * K), K, 2)        # z_k ~ N_2(0, I)
+D <- t(sapply(seq_len(N), function(i)                # d_ik = a' Sigma_i^{-1/2} z_k
+  as.vector(Zk %*% (a_dir / sqrt(c(st$s1[i], st$s2[i]))))))
+ord4 <- list("no (D4)" = NULL, "D4.1" = order(-(st$s1 + st$s2)),
+             "D4.2" = order(-st$s1), "D4.3" = order(-st$s2))
+
+build <- function(o, p) {                            # x = (r_11..r_1K, ..., r_N1..r_NK, w_1..w_N)
+  nr <- N * K; nx <- nr + N
+  iw <- nr + rep(seq_len(N), each = K)
+  G <- rbind(
+    sparseMatrix(seq_len(nr), seq_len(nr), x = -1, dims = c(nr, nx)),                 # r >= 0
+    sparseMatrix(c(seq_len(nr), seq_len(nr)), c(seq_len(nr), iw),
+                 x = c(rep(1, nr), rep(-1, nr)), dims = c(nr, nx)),                   # r <= w   (D1)
+    sparseMatrix(seq_len(N), nr + seq_len(N), x = -1, dims = c(N, nx)),               # w >= 1   (D1)
+    sparseMatrix(rep(1, N), nr + seq_len(N), x = 1 / N, dims = c(1, nx)))             # (D3#)
+  h <- c(rep(0, 2 * nr), rep(-1, N), 1 / p)
+  if (!is.null(o)) {                                 # (D4): w_{o[k+1]} <= w_{o[k]}
+    G4 <- sparseMatrix(rep(seq_len(N - 1), 2), nr + c(o[-1], o[-N]),
+                       x = c(rep(1, N - 1), rep(-1, N - 1)), dims = c(N - 1, nx))
+    G <- rbind(G, G4); h <- c(h, rep(0, N - 1))
+  }
+  A <- sparseMatrix(rep(seq_len(N), each = K), seq_len(nr), x = 1 / K, dims = c(N, nx))  # (D2)
+  list(G = as(G, "CsparseMatrix"), h = h, A = as(A, "CsparseMatrix"), b = rep(1, N),
+       cu = c(as.vector(t(D)), rep(0, N)) / (N * K),            # u-bar = cu' x
+       cv = c(as.vector(t(D^2)), rep(0, N)) / (N * K))          # v-bar = cv' x
+}
+project <- function(o, p, nang = 180) {
+  pr <- build(o, p)
+  pts <- t(sapply(seq(0, 2 * pi, length.out = nang + 1)[-1], function(th) {
+    sol <- ECOS_csolve(-(cos(th) * pr$cu + sin(th) * pr$cv), pr$G, pr$h,
+                       dims = list(l = length(pr$h), q = NULL, e = 0L), A = pr$A, b = pr$b,
+                       control = ecos.control(verbose = 0L))
+    stopifnot(sol$retcodes[["exitFlag"]] %in% c(0, 10))
+    c(sum(pr$cu * sol$x), sum(pr$cv * sol$x))
+  }))
+  pts <- unique(round(pts, 8)); pts[chull(pts), , drop = FALSE]
+}
+polys <- lapply(ord4, project, p = p_fix)
+u0 <- mean(D); v0 <- mean(D^2)                       # no selection: all r = w = 1
+
+ord_txt <- c("no (D4)" = "any order",
+             sapply(ord4[-1], function(o) paste0("w_", st$study[o], collapse = " \u2265 ")))
+knitr::kable(data.frame(st, sum = st$s1 + st$s2), digits = 2,
+             col.names = c("Study", "\u03c3\u00b2\u2081", "\u03c3\u00b2\u2082", "\u03c3\u00b2\u2081 + \u03c3\u00b2\u2082"))
+knitr::kable(data.frame(Constraint = names(polys), `Weights ordered` = ord_txt,
+                        `min u-bar` = sapply(polys, function(P) min(P[, 1])),
+                        `max u-bar` = sapply(polys, function(P) max(P[, 1])),
+                        check.names = FALSE),
+             digits = 3, row.names = FALSE)
+```
+
+The second table gives the $\bar u$-range of each polygon; the WCB is
+$[\hat\gamma-\max\bar u,\ \hat\gamma-\min\bar u]$. The polygons without (D4) and under (D4.2)
+nearly coincide in the plot.
+
+Choose the constraint in the menu and move $\kappa$ (for $N=3$ and a 95% interval,
+$\kappa=1.96/\sqrt3=1.13$). All four polygons are drawn at $s=0$; the cap, optimum and level plane are
+for the chosen one. The line under the controls gives the WCCI ends relative to $\hat\gamma$.
+
+```{r socp, fig.width = 8, fig.height = 6.5}
+cols4 <- c("#5E5E5E", "#1D9E75", "#534AB7", "#2B7BB9")
+urng <- range(unlist(lapply(polys, function(P) P[, 1]))) + c(-0.3, 0.3)
+vmax <- max(unlist(lapply(polys, function(P) P[, 2]))) * 1.05
+smax <- sqrt(vmax) * 1.02
+xs2 <- seq(urng[1], urng[2], length.out = 141); ys2 <- seq(0, vmax, length.out = 141)
+G2 <- expand.grid(x = xs2, y = ys2)
+Zc <- matrix(ifelse(G2$y >= G2$x^2, sqrt(pmax(G2$y - G2$x^2, 0)), NA),
+             nrow = length(ys2), byrow = TRUE)
+
+fig2 <- plot_ly() |>
+  add_trace(type = "surface", x = xs2, y = ys2, z = Zc, opacity = 0.15, showscale = FALSE,
+            colorscale = list(c(0, "#878787"), c(1, "#878787")),
+            name = "cone s^2 + u^2 <= v", showlegend = TRUE, hoverinfo = "skip")       # 0
+for (k in seq_along(polys)) {                                                       # 1-4
+  R <- rbind(polys[[k]], polys[[k]][1, ])
+  fig2 <- add_trace(fig2, type = "scatter3d", mode = "lines", x = R[, 1], y = R[, 2],
+                    z = 0 * R[, 1], line = list(color = cols4[k], width = 5),
+                    name = paste0("polygon, ", names(polys)[k], ": ", ord_txt[[k]]))
+}
+fig2 <- fig2 |>
+  add_trace(type = "surface", x = xs2, y = ys2, z = Zc, opacity = 0.85, showscale = FALSE,
+            colorscale = list(c(0, cols4[1]), c(1, cols4[1])),
+            name = "cap above the chosen polygon", showlegend = TRUE, hoverinfo = "skip") |> # 5
+  add_trace(type = "scatter3d", mode = "lines", x = c(0, 0), y = c(1, 1), z = c(0, 0),
+            line = list(color = "#222222", width = 3), showlegend = FALSE,
+            hoverinfo = "skip") |>                                                  # 6
+  add_trace(type = "scatter3d", mode = "markers", x = 0, y = 1, z = 0,
+            marker = list(size = 6, color = "#222222", symbol = "square"),
+            name = "LP optimum: min u-bar (bias bound)") |>                         # 7
+  add_trace(type = "scatter3d", mode = "markers", x = 0, y = 1, z = 0,
+            marker = list(size = 7, color = "#D85A30"),
+            name = "SOCP optimum: min u-bar - kappa s") |>                          # 8
+  add_trace(type = "surface", x = urng, y = c(0, vmax), z = matrix(NA_real_, 2, 2),
+            opacity = 0.35, showscale = FALSE,
+            colorscale = list(c(0, "#D85A30"), c(1, "#D85A30")),
+            name = "level set at the optimum", showlegend = TRUE, hoverinfo = "skip") |> # 9
+  add_trace(type = "scatter3d", mode = "markers", x = u0, y = v0, z = 0,
+            marker = list(size = 5, color = "#222222"), name = "p = 1: no selection") |>  # 10
+  layout(scene = list(xaxis = list(title = "u-bar", range = urng),
+                      yaxis = list(title = "v-bar", range = c(0, vmax)),
+                      zaxis = list(title = "s", range = c(0, smax)), aspectmode = "cube",
+                      camera = list(eye = list(x = 1.6, y = -1.5, z = 0.9))),
+         legend = list(x = 0, y = 1))
+
+js2 <- "
+function(el, x, data) {
+  var polys = data.polys, nm = data.names, cols = data.cols, xs = data.xs, ys = data.ys,
+      vmax = data.vmax, smax = data.smax, ur = data.urng;
+  var box = document.createElement('div');
+  box.style.cssText = 'margin:6px 0 18px 40px;font:14px sans-serif;line-height:2';
+  var opts = nm.map(function (n, i) { return '<option value=\"' + i + '\">' + n + '</option>'; }).join('');
+  box.innerHTML =
+    '<label>Constraint: <select class=\"vs\">' + opts + '</select></label><br>' +
+    '<label>&kappa; = <b class=\"kv\">1.13</b> <input class=\"ks\" type=\"range\" min=\"0\" max=\"2\" step=\"0.01\" value=\"1.13\" style=\"width:320px;vertical-align:middle\"></label><br>' +
+    '<span class=\"ov\"></span>';
+  el.parentNode.insertBefore(box, el.nextSibling);
+  var vs = box.querySelector('.vs'), ks = box.querySelector('.ks');
+  function inPoly(x, y, Q) {
+    var c = false;
+    for (var i = 0, j = Q.length - 1; i < Q.length; j = i++) {
+      var xi = Q[i][0], yi = Q[i][1], xj = Q[j][0], yj = Q[j][1];
+      if (((yi > y) != (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) c = !c;
+    }
+    return c;
+  }
+  function update() {
+    var v = +vs.value, k = +ks.value, Q = polys[v];
+    box.querySelector('.kv').textContent = k.toFixed(2);
+    var Z = ys.map(function (y) { return xs.map(function (x) {
+      return (y >= x * x && inPoly(x, y, Q)) ? Math.sqrt(y - x * x) : null; }); });
+    var ex = [], ey = [], ez = [], cand = [];
+    for (var i = 0; i < Q.length; i++) {
+      var a = Q[i], b = Q[(i + 1) % Q.length];
+      for (var t = 0; t <= 20; t++) {
+        var x = a[0] + (b[0] - a[0]) * t / 20, y = a[1] + (b[1] - a[1]) * t / 20;
+        var s = Math.sqrt(Math.max(y - x * x, 0));
+        ex.push(x); ey.push(y); ez.push(s); cand.push([x, y, s]);
+      }
+    }
+    // the objectives are minimised on the boundary of the convex set (s grows with v-bar)
+    var bu = null, bU = Infinity, bL = -Infinity;
+    cand.forEach(function (c) {
+      var o = c[0] - k * c[2]; if (o < bU) { bU = o; bu = c; }
+      var q = c[0] + k * c[2]; if (q > bL) bL = q;
+    });
+    var umin = Q.reduce(function (m, p) { return p[0] < m[0] ? p : m; }, Q[0]);
+    var umax = Q.reduce(function (m, p) { return p[0] > m[0] ? p : m; }, Q[0]);
+    var px = ur, pz = [[null, null], [null, null]];
+    if (k > 0) {
+      px = [Math.max(bU, ur[0]), Math.min(bU + smax * k, ur[1])];
+      var r = px.map(function (u) { return (u - bU) / k; }); pz = [r, r];
+    }
+    Plotly.restyle(el, {
+      x: [xs, ex, [umin[0]], [bu[0]], px],
+      y: [ys, ey, [umin[1]], [bu[1]], [0, vmax]],
+      z: [Z, ez, [0], [bu[2]], pz]
+    }, [5, 6, 7, 8, 9]);
+    Plotly.restyle(el, { colorscale: [[[0, cols[v]], [1, cols[v]]]] }, [5]);
+    box.querySelector('.ov').innerHTML =
+      'bias range of &minus;u&#772;: [' + (-umax[0]).toFixed(3) + ', ' + (-umin[0]).toFixed(3) + ']' +
+      ' &nbsp;&nbsp; WCCI offsets [L&#770;, &Ucirc;] = [' + (-bL).toFixed(3) + ', ' + (-bU).toFixed(3) + ']';
+  }
+  vs.addEventListener('change', update); ks.addEventListener('input', update);
+  update();
+}"
+htmlwidgets::onRender(fig2, js2, data = list(polys = unname(polys), names = names(polys),
+                                             cols = cols4, xs = xs2, ys = ys2, vmax = vmax,
+                                             smax = smax, urng = urng))
+```
+
+What the polygons show:
+
+- **Every (D4) polygon lies inside the one without (D4)**, so (D4) never widens the WCB or the WCCI.
+- **The variants differ because they free different studies.** A study can tilt its $r_{ik}$, and so
+  move $u_i$ and $v_i$, only as far as $r_{ik}\le w_i$ allows, so the polygon reaches furthest when
+  the high-leverage study A may take a large $w$. (D4.2) ranks A first, so its polygon is almost the
+  unconstrained one; (D4.1) ranks A second; (D4.3) ranks A last, forcing $w_A\le w_C\le w_B$, and
+  gives the smallest polygon.
+- **All polygons contain the no-selection point** $(\bar u_0,\bar v_0)$ and the points from equal
+  weights, which satisfy every ordering.
+- The bias-bound LP ignores $s$, so its optimum is a polygon vertex at $s=0$. The CI limit adds the
+  cone, and its optimum is where the level plane first touches the cap. Because the set is convex and
+  the objective linear, that contact point is the global optimum; as $\kappa\to0$ the CI problem
+  reduces to the bias-bound LP.
+
+Which variant is widest depends on the data, through $\bm a$ and how the variances rank the studies;
+here it is (D4.2) because it frees the study that dominates $\bar u$. The pictures use the
+unconditional variance $s^2\le\bar v-\bar u^2$; with `variance = "conditional"` the cap changes shape
+slightly, but the geometry is the same.
+
+## 3. CI limit as both $p$ and $\kappa$ change
+
+Here a hand-drawn toy polygon stands for the projection of $\mathcal F_p$ onto $(\bar u,\bar v)$ and
+also depends on $p$: it is the drawn polygon at $p=0.6$, scaled about the no-selection point
+$(\bar u_0,\bar v_0)$ (black dot) by $(1/p-1)/(1/0.6-1)$, the same factor by which the slack in (D3#)
+grows. It shrinks to that point at $p=1$ and grows as $p$ falls, so the sets are nested. The cone does
+not depend on $p$; only the part of it above the polygon (the cap) does. This scaling is a toy; the
+real projected set is nested in $p$ in the same way but need not keep its shape. Move both sliders:
+the line under them gives the bias-bound end $-\min\bar u$ and the CI end
+$\hat U=-\min_{\mathcal F_p}\{\bar u-\kappa s\}$ (relative to $\hat\gamma$).
+
+```{r socp_p, fig.width = 8, fig.height = 6.5}
+P   <- rbind(c(-0.6, 1.4), c(-0.2, 0.85), c(0.5, 1.0), c(0.75, 1.6), c(0.1, 2.05))  # toy polygon, p = 0.6
+cap <- function(x, y) ifelse(y >= x^2, sqrt(pmax(y - x^2, 0)), NA)
+c0 <- c(0.1, 1.35)                                  # no-selection point (u0, v0), inside P
+xs3 <- seq(-1.2, 1.2, length.out = 141); ys3 <- seq(0, 2.6, length.out = 141)
+G3  <- expand.grid(x = xs3, y = ys3)
+Z3  <- matrix(cap(G3$x, G3$y), nrow = length(ys3), byrow = TRUE)
+na2 <- matrix(NA_real_, 2, 2)
+
+fig3 <- plot_ly() |>
+  add_trace(type = "surface", x = xs3, y = ys3, z = Z3, opacity = 0.18, showscale = FALSE,
+            colorscale = list(c(0, "#878787"), c(1, "#878787")),
+            name = "cone s^2 + u^2 <= v", showlegend = TRUE, hoverinfo = "skip") |>      # 0
+  add_trace(type = "surface", x = xs3, y = ys3, z = Z3, opacity = 0.85, showscale = FALSE,
+            colorscale = list(c(0, "#9FE1CB"), c(1, "#1D9E75")),
+            name = "feasible cap (depends on p)", showlegend = TRUE, hoverinfo = "skip") |> # 1
+  add_trace(type = "scatter3d", mode = "lines", x = c(0, 0), y = c(1, 1), z = c(0, 0),
+            line = list(color = "#0F6E56", width = 5), name = "polygon = projection of F_p") |>  # 2
+  add_trace(type = "scatter3d", mode = "lines", x = c(0, 0), y = c(1, 1), z = c(0, 0),
+            line = list(color = "#0F6E56", width = 3), showlegend = FALSE, hoverinfo = "skip") |> # 3
+  add_trace(type = "scatter3d", mode = "markers", x = 0, y = 1, z = 0,
+            marker = list(size = 6, color = "#534AB7", symbol = "square"),
+            name = "LP optimum: min u-bar (bias bound)") |>                                # 4
+  add_trace(type = "scatter3d", mode = "markers", x = 0, y = 1, z = 0,
+            marker = list(size = 7, color = "#D85A30"),
+            name = "SOCP optimum: min u-bar - kappa s") |>                                 # 5
+  add_trace(type = "surface", x = c(-1.2, 1.2), y = c(0, 2.6), z = na2, opacity = 0.35,
+            showscale = FALSE, colorscale = list(c(0, "#D85A30"), c(1, "#D85A30")),
+            name = "level set at the optimum", showlegend = TRUE, hoverinfo = "skip") |>   # 6
+  add_trace(type = "scatter3d", mode = "markers", x = c0[1], y = c0[2], z = 0,
+            marker = list(size = 5, color = "#222222"), name = "p = 1: no selection") |>   # 7
+  layout(scene = list(xaxis = list(title = "u-bar", range = c(-1.2, 1.2)),
+                      yaxis = list(title = "v-bar", range = c(0, 2.6)),
+                      zaxis = list(title = "s", range = c(0, 1.7)), aspectmode = "cube",
+                      camera = list(eye = list(x = 1.6, y = -1.5, z = 0.9))),
+         legend = list(x = 0, y = 1))
+
+js <- "
+function(el, x, data) {
+  var P = data.P, c0 = data.c0, xs = data.xs, ys = data.ys, p0 = 0.6;
+  var box = document.createElement('div');
+  box.style.cssText = 'margin:6px 0 18px 40px;font:14px sans-serif;line-height:2';
+  box.innerHTML =
+    '<label>p = <b class=\"pv\">0.60</b> <input class=\"ps\" type=\"range\" min=\"0.5\" max=\"1\" step=\"0.01\" value=\"0.6\" style=\"width:320px;vertical-align:middle\"></label><br>' +
+    '<label>&kappa; = <b class=\"kv\">0.60</b> <input class=\"ks\" type=\"range\" min=\"0\" max=\"1.5\" step=\"0.01\" value=\"0.6\" style=\"width:320px;vertical-align:middle\"></label><br>' +
+    '<span class=\"ov\"></span>';
+  el.parentNode.insertBefore(box, el.nextSibling);
+  var ps = box.querySelector('.ps'), ks = box.querySelector('.ks');
+  function inPoly(x, y, Q) {
+    var c = false;
+    for (var i = 0, j = Q.length - 1; i < Q.length; j = i++) {
+      var xi = Q[i][0], yi = Q[i][1], xj = Q[j][0], yj = Q[j][1];
+      if (((yi > y) != (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) c = !c;
+    }
+    return c;
+  }
+  function sOf(x, y) { return y >= x * x ? Math.sqrt(y - x * x) : NaN; }
+  function update() {
+    var p = +ps.value, k = +ks.value;
+    box.querySelector('.pv').textContent = p.toFixed(2);
+    box.querySelector('.kv').textContent = k.toFixed(2);
+    var f = (1 / p - 1) / (1 / p0 - 1);
+    var Q = P.map(function (v) { return [c0[0] + f * (v[0] - c0[0]), c0[1] + f * (v[1] - c0[1])]; });
+    var deg = f < 1e-6;
+    // feasible cap
+    var Z = ys.map(function (y) { return xs.map(function (x) {
+      return (!deg && inPoly(x, y, Q) && y >= x * x) ? Math.sqrt(y - x * x) : null; }); });
+    // polygon ring at s = 0 and on the cap
+    var ring = Q.concat([Q[0]]);
+    var ex = [], ey = [], ez = [];
+    for (var i = 0; i < Q.length; i++) {
+      var a = Q[i], b = Q[(i + 1) % Q.length];
+      for (var t = 0; t <= 60; t++) {
+        var x = a[0] + (b[0] - a[0]) * t / 60, y = a[1] + (b[1] - a[1]) * t / 60;
+        ex.push(x); ey.push(y); ez.push(Math.sqrt(Math.max(y - x * x, 0)));
+      }
+    }
+    // candidates: polygon edges plus a grid inside it
+    var cand = [];
+    for (var i = 0; i < ex.length; i++) cand.push([ex[i], ey[i]]);
+    if (!deg) {
+      var xmin = Math.min.apply(null, Q.map(function (v) { return v[0]; })),
+          xmax = Math.max.apply(null, Q.map(function (v) { return v[0]; })),
+          ymin = Math.min.apply(null, Q.map(function (v) { return v[1]; })),
+          ymax = Math.max.apply(null, Q.map(function (v) { return v[1]; }));
+      for (var a = 0; a <= 120; a++) for (var b = 0; b <= 120; b++) {
+        var x = xmin + (xmax - xmin) * a / 120, y = ymin + (ymax - ymin) * b / 120;
+        if (inPoly(x, y, Q)) cand.push([x, y]);
+      }
+    }
+    var best = null, bv = Infinity;
+    cand.forEach(function (c) { var s = sOf(c[0], c[1]); if (isNaN(s)) return;
+      var v = c[0] - k * s; if (v < bv) { bv = v; best = [c[0], c[1], s]; } });
+    var lp = Q.reduce(function (m, v) { return v[0] < m[0] ? v : m; }, Q[0]);
+    var px = [-1.2, 1.2], pz = [[null, null], [null, null]];
+    if (k > 0) {
+      px = [Math.max(bv, -1.2), Math.min(bv + 1.7 * k, 1.2)];
+      var r = px.map(function (u) { return (u - bv) / k; });
+      pz = [r, r];
+    }
+    Plotly.restyle(el, {
+      x: [xs, ring.map(function (v) { return v[0]; }), ex, [lp[0]], [best[0]], px],
+      y: [ys, ring.map(function (v) { return v[1]; }), ey, [lp[1]], [best[1]], [0, 2.6]],
+      z: [Z, ring.map(function () { return 0; }), ez, [0], [best[2]], pz]
+    }, [1, 2, 3, 4, 5, 6]);
+    box.querySelector('.ov').innerHTML =
+      'bias-bound end: &minus;min u&#772; = ' + (-lp[0]).toFixed(3) +
+      ' &nbsp;&nbsp; CI end: &Ucirc; = &minus;min(u&#772; &minus; &kappa;s) = ' + (-bv).toFixed(3);
+  }
+  ps.addEventListener('input', update); ks.addEventListener('input', update);
+  update();
+}"
+htmlwidgets::onRender(fig3, js, data = list(P = P, c0 = c0, xs = xs3, ys = ys3))
+```
+
+As $p$ falls the polygon grows, its far edge reaches higher on the cone, and $\hat U$ can only
+increase: the worst-case CI widens monotonically. At $p=1$ the polygon is the single point
+$(\bar u_0,\bar v_0)$ and the limit is the ordinary $-\bar u_0+\kappa s_0$. For fixed $p$, a larger
+$\kappa$ moves the optimum up the cap, away from the LP vertex.

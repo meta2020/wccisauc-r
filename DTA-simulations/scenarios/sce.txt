@@ -1,0 +1,29 @@
+\begin{table}
+
+\caption{\label{tab:dgp}Scenarios for simulation studies}
+\centering
+\begin{threeparttable}
+\begin{tabular}[t]{rrrrrrrrrr}
+\toprule
+No. & Se & Sp & $\tau_1^2$ & $\tau_2^2$ & $\tau_{12}$ & $s_{mean}$ & $\lambda$ & $\gamma$ & SAUC\\
+\midrule
+1 & 0.5 & 0.5 & 0.5 & 0.5 & -0.15 & 0.7 & -0.3 & 0.000 & 0.500\\
+2 & 0.8 & 0.8 & 0.5 & 0.5 & -0.15 & 0.7 & -0.3 & 1.802 & 0.846\\
+3 & 0.7 & 0.8 & 0.5 & 0.5 & -0.15 & 0.7 & -0.3 & 1.263 & 0.767\\
+4 & 0.8 & 0.4 & 0.5 & 0.5 & -0.15 & 0.7 & -0.3 & 1.265 & 0.767\\
+5 & 0.5 & 0.5 & 0.5 & 0.5 & -0.30 & 1.5 & -0.6 & 0.000 & 0.500\\
+6 & 0.8 & 0.8 & 0.5 & 0.5 & -0.30 & 1.5 & -0.6 & 2.218 & 0.864\\
+7 & 0.7 & 0.8 & 0.5 & 0.5 & -0.30 & 1.5 & -0.6 & 1.679 & 0.801\\
+8 & 0.8 & 0.4 & 0.5 & 0.5 & -0.30 & 1.5 & -0.6 & 1.143 & 0.719\\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\item 
+    Se and Sp indicate Sensitivity and Specificity, respectively.
+    $s_{mean}$ indicates the mean used to generate the within-study variances.
+    $\lambda$ is calculated by $\tau_{12}/\tau_2^2$.
+    $\gamma$ is calculated by $\theta_1-\lambda\theta_2$.
+    SAUC indicates the true SAUC.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}

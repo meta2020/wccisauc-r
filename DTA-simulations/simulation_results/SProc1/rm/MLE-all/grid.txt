@@ -1,0 +1,49 @@
+### the old grid
+grid - expand.grid(
+  row.n = 1nrow(set),
+  wc.var = c(conditional, unconditional),
+  use.true.tau = c(TRUE, FALSE),
+  as = 13,
+  stringsAsFactors = FALSE
+)
+grid$i - seq_len(nrow(grid))
+exid - grid[
+  grid$wc.var == conditional & grid$use.true.tau == FALSE & grid$as == 1,
+  i
+]
+
+res - vector(list, n)
+for (i in exid) {
+  g - grid[i, ]
+  true.tau12 - set[g$row.n, tau12]
+  true.tau22 - set[g$row.n, tau22]
+  subfd1 - ifelse(g$wc.var == conditional, con_var, uncon_var)
+  folder1 - paste0(simulation_resultsSProc1MLE, subfd1, )
+  tt - ifelse(g$use.true.tau, _ttau_, _etau_)
+  load(paste0(folder1, AS, g$as, _r, g$row.n, tt, SS, .RData))
+  res[[i]] - DATA 
+    as.data.frame() 
+    mutate(
+      ci_cover = ciL.sauc = true.sauc & true.sauc = ciU.sauc,
+      width.ci = ciU.sauc - ciL.sauc,
+      bias_cover = wcb.L.sauc = true.sauc & true.sauc = wcb.U.sauc, # bias interval contains the truth
+      width.bias = wcb.U.sauc - wcb.L.sauc
+    ) 
+    summarise(
+      n_valid = sum(!is.na(ci_cover)),
+      # n_valid = mean(stat),
+      coverage = mean(ci_cover, na.rm = TRUE),
+      mc_se = sqrt(coverage  (1 - coverage)  n_valid), # Monte Carlo SE
+      mean_width_ci = mean(width.ci, na.rm = TRUE),
+      mean_width_bias = mean(width.bias, na.rm = TRUE),
+      bias_coverage = mean(bias_cover, na.rm = TRUE),
+      reject = mean(pvalue  0.05),
+      pb.sauc = mean(s.sauc - true.sauc, na.rm = TRUE),
+      pb.tau12 = mean(wc.tau12 - true.tau12, na.rm = TRUE),
+      pb.tau22 = mean(wc.tau22 - true.tau22, na.rm = TRUE),
+      pb.sauc = mean(s.sauc - true.sauc, na.rm = TRUE),
+      sel.p = mean(marg.selp, na.rm = TRUE),
+      true.sauc = mean(true.sauc)
+    )
+}
+allres - do.call(rbind, res)

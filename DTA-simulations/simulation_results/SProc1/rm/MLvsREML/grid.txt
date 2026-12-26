@@ -1,0 +1,23 @@
+## other settings
+betaset <- "1_1"
+
+## sample size
+SS <- 20
+
+## repeat times
+re <- 1000
+
+##Load scenario data
+load("scenarios/set.RData")
+## load alpha set and set path
+load(paste0("scenarios/true_alpha_", betaset, ".RData"))
+
+## scenarios grid
+grid <- expand.grid(
+  row.n = 1:nrow(set),
+  wc.var = c("conditional"),
+  use.true.tau = c(FALSE),
+  as = 1,
+  stringsAsFactors = FALSE
+)
+grid$i <- seq_len(nrow(grid))

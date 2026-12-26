@@ -1,0 +1,122 @@
+---
+title: "How the monotonicity constraint (D4) cuts the feasible set"
+output:
+  html_document:
+    self_contained: true
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(plotly)
+```
+
+This is a toy example with $N=3$ studies, A, B and C. In terms of $w_i=1/\tilde p_i$, (D1) gives
+$w_i\ge1$, (D3#) gives $w_A+w_B+w_C\le 3/p$, and each variant of (D4) says that a study with larger
+variance has a smaller publication probability, i.e. **a larger or equal weight**:
+
+- (D4.1) $\tilde p_i\le\tilde p_j$ when $\sigma^2_{1i}+\sigma^2_{2i}\ge\sigma^2_{1j}+\sigma^2_{2j}$, i.e. $w_i\ge w_j$;
+- (D4.2) $\tilde p_i\le\tilde p_j$ when $\sigma^2_{1i}\ge\sigma^2_{1j}$, i.e. $w_i\ge w_j$;
+- (D4.3) $\tilde p_i\le\tilde p_j$ when $\sigma^2_{2i}\ge\sigma^2_{2j}$, i.e. $w_i\ge w_j$.
+
+The variances below are chosen so that the three variants order the studies differently. They are
+illustrative, not taken from data.
+
+```{r studies}
+st <- data.frame(study = c("A", "B", "C"),
+                 s1 = c(0.30, 0.12, 0.05), s2 = c(0.02, 0.25, 0.08))
+st$sum <- st$s1 + st$s2
+ord <- list("D4.1" = order(-st$sum), "D4.2" = order(-st$s1), "D4.3" = order(-st$s2))
+ord_txt <- sapply(ord, function(o) paste0("w_", st$study[o], collapse = " \u2265 "))
+knitr::kable(data.frame(st, check.names = FALSE),
+             col.names = c("Study", "\u03c3\u00b2\u2081 (Se)", "\u03c3\u00b2\u2082 (Sp)", "\u03c3\u00b2\u2081 + \u03c3\u00b2\u2082"),
+             digits = 2)
+knitr::kable(data.frame(Constraint = names(ord_txt), `Ordering of weights` = ord_txt,
+                        check.names = FALSE), row.names = FALSE)
+```
+
+## The feasible weights under each variant
+
+Without (D4), (D1) and (D3#) give a tetrahedron (grey): the corner $(1,1,1)$, where every study is
+published ($p=1$), and the plane $w_A+w_B+w_C=3/p$. Each variant of (D4) fixes one of the
+$3!=6$ orderings of the weights, so it keeps one wedge, one sixth of the tetrahedron, with vertices
+$(1,1,1)$, the corner where the largest-variance study gets all the extra weight, the midpoint where the
+top two share it, and the centre $(3/p)/3\cdot(1,1,1)$. Use the menu to show one variant, and the
+slider to change $p$.
+
+```{r wedges, fig.width = 8, fig.height = 7}
+cols <- c("D4.1" = "#1D9E75", "D4.2" = "#534AB7", "D4.3" = "#D85A30")
+tet <- function(p) {                      # (D1) + (D3#)
+  t <- 3 / p - 3
+  rbind(c(1, 1, 1), c(1 + t, 1, 1), c(1, 1 + t, 1), c(1, 1, 1 + t))
+}
+wedge <- function(p, o) {                 # ordering o: w[o[1]] >= w[o[2]] >= w[o[3]]
+  t <- 3 / p - 3
+  V <- matrix(1, 4, 3)
+  V[2, o[1]] <- 1 + t
+  V[3, o[1:2]] <- 1 + t / 2
+  V[4, ] <- 1 + t / 3
+  V
+}
+diag_line <- function(p) rbind(c(1, 1, 1), rep(1 / p, 3))
+mesh <- function(fig, V, col, name, op) add_trace(fig,
+  type = "mesh3d", x = V[, 1], y = V[, 2], z = V[, 3], alphahull = 0,
+  intensity = rep(0, 4), colorscale = list(c(0, col), c(1, col)), showscale = FALSE,
+  opacity = op, flatshading = TRUE, name = name, showlegend = TRUE, hoverinfo = "name")
+
+p0 <- 0.6
+fig <- plot_ly()
+fig <- mesh(fig, tet(p0), "#878787", "(D1) + (D3#), no (D4)", 0.12)  # 0
+for (k in names(ord))                                                                               # 1-3
+  fig <- mesh(fig, wedge(p0, ord[[k]]), cols[[k]], paste0(k, ": ", ord_txt[[k]]), 0.6)
+L <- diag_line(p0)
+fig <- fig |>
+  add_trace(type = "scatter3d", mode = "lines", x = L[, 1], y = L[, 2], z = L[, 3],
+            line = list(color = "#222222", width = 5, dash = "dash"),
+            name = "equal weights w_A = w_B = w_C (in every wedge)") |>                            # 4
+  add_trace(type = "scatter3d", mode = "markers", x = 1, y = 1, z = 1,
+            marker = list(size = 5, color = "#222222"), name = "(1, 1, 1): p = 1")                 # 5
+
+p_grid <- seq(0.95, 0.50, by = -0.05)
+steps <- lapply(p_grid, function(p) {
+  V <- unname(c(list(tet(p)), lapply(ord, function(o) wedge(p, o)), list(diag_line(p))))
+  list(method = "restyle", label = sprintf("%.2f", p),
+       args = list(list(x = lapply(V, function(m) m[, 1]),
+                        y = lapply(V, function(m) m[, 2]),
+                        z = lapply(V, function(m) m[, 3])),
+                   as.list(0:4)))
+})
+vis <- function(show) list(list(visible = as.list(c(TRUE, show, TRUE, TRUE))))
+buttons <- list(
+  list(method = "restyle", label = "All three", args = vis(c(TRUE, TRUE, TRUE))),
+  list(method = "restyle", label = "D4.1 (sum)", args = vis(c(TRUE, FALSE, FALSE))),
+  list(method = "restyle", label = "D4.2 (\u03c3\u00b2\u2081)", args = vis(c(FALSE, TRUE, FALSE))),
+  list(method = "restyle", label = "D4.3 (\u03c3\u00b2\u2082)", args = vis(c(FALSE, FALSE, TRUE))))
+rng <- c(1, 3 / min(p_grid) - 2 + 0.2)
+ax <- function(t) list(title = t, range = rng)
+
+fig |> layout(
+  scene = list(xaxis = ax("w_A = 1/p_A"), yaxis = ax("w_B = 1/p_B"), zaxis = ax("w_C = 1/p_C"),
+               aspectmode = "cube", camera = list(eye = list(x = 1.35, y = 1.15, z = 0.95))),
+  legend = list(x = 0, y = 1),
+  updatemenus = list(list(type = "dropdown", buttons = buttons, x = 1, y = 1,
+                          xanchor = "right", yanchor = "top")),
+  sliders = list(list(active = which(abs(p_grid - p0) < 1e-9) - 1,
+                      currentvalue = list(prefix = "p = "), steps = steps)))
+```
+
+## What this shows
+
+- **Each variant keeps a different sixth of the tetrahedron.** With these variances the three
+  variants order the studies differently, so their wedges have no interior point in common; they meet
+  only on boundaries. D4.1 and D4.2 share the face $w_A=w_B\ge w_C$, D4.1 and D4.3 share the face
+  $w_B\ge w_A=w_C$, and D4.2 and D4.3 share only the dashed diagonal $w_A=w_B=w_C$. With $N$
+  studies and no ties the kept share is $1/N!$.
+- **All variants contain equal weights.** Selection that does not depend on $\sigma$ satisfies every
+  ordering, so none of the variants rules out that case.
+- **Choosing the variant matters when it is wrong.** If the true selection depends on
+  $\sigma^2_{1}+\sigma^2_{2}$ but (D4.2) is imposed, the true weights lie outside the (D4.2) wedge,
+  so the worst-case bounds can miss them. The variants differ most when the studies' Se and Sp
+  variances are ranked differently, as for study A here.
+- **(D4) is linear in $w$:** each $w_i\ge w_j$ is a plane through the diagonal, so the feasible set
+  stays a polytope and the problems stay an LP and an SOCP. With studies sorted by the chosen
+  variance, $N-1$ inequalities $w_{(k)}\ge w_{(k+1)}$ are enough.
