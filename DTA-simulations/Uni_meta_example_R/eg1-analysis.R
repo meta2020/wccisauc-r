@@ -128,7 +128,7 @@ res3 <- resultA3new |>
   subset(select = c(p, bias_L, bias_U, ci_L, ci_U, Tmin, P))
 
 lgd2 <- c(
-  "Copas-Jackson-Henmi",
+  "Henmi-Copas-Eguchi",
   "Copas-Jackson (naive)",
   "Simulation-based (C3)",
   "Simulation-based (C3#)"
@@ -173,7 +173,7 @@ p1 <- ggplot(
   scale_x_reverse(breaks = seq(0.1, 1, 0.1)) +
   scale_colour_manual(
     values = c(
-      "Copas-Jackson-Henmi" = "#e41a1c",
+      "Henmi-Copas-Eguchi" = "#e41a1c",
       "Copas-Jackson (naive)" = "#984ea3",
       "Simulation-based (C3)" = "#4daf4a",
       "Simulation-based (C3#)" = "#377eb8"
@@ -181,7 +181,7 @@ p1 <- ggplot(
   ) +
   scale_linewidth_manual(
     values = c(
-      "Copas-Jackson-Henmi" = 2,
+      "Henmi-Copas-Eguchi" = 2,
       "Copas-Jackson (naive)" = 1,
       "Simulation-based (C3)" = 1,
       "Simulation-based (C3#)" = 1
@@ -194,7 +194,7 @@ p1 <- ggplot(
   ) +
   labs(
     x = "Marginal selection probability p",
-    y = "logOR",
+    y = "lnOR",
     colour = NULL,
     linetype = NULL,
     linewidth = NULL
