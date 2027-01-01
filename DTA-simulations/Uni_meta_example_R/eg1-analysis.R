@@ -129,7 +129,7 @@ res3 <- resultA3new |>
 
 lgd2 <- c(
   "Copas-Jackson-Henmi",
-  "Copas-Jackson",
+  "Copas-Jackson (naive)",
   "Simulation-based (C3)",
   "Simulation-based (C3#)"
 )
@@ -174,7 +174,7 @@ p1 <- ggplot(
   scale_colour_manual(
     values = c(
       "Copas-Jackson-Henmi" = "#e41a1c",
-      "Copas-Jackson" = "#f06467",
+      "Copas-Jackson (naive)" = "#984ea3",
       "Simulation-based (C3)" = "#4daf4a",
       "Simulation-based (C3#)" = "#377eb8"
     )
@@ -182,7 +182,7 @@ p1 <- ggplot(
   scale_linewidth_manual(
     values = c(
       "Copas-Jackson-Henmi" = 2,
-      "Copas-Jackson" = 1,
+      "Copas-Jackson (naive)" = 1,
       "Simulation-based (C3)" = 1,
       "Simulation-based (C3#)" = 1
     )
